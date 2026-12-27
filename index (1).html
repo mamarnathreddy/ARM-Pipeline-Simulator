@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pipeline Lab: ARM 5-stage pipeline simulator</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+:root{--bg:#eef2f6;--sf:#fff;--ink:#14213d;--mut:#5a6a82;--line:#d3dbe6;--IF:#168f8f;--ID:#3563cf;--EX:#e8a92a;--MEM:#7e4fc4;--WB:#3a9150;--on:#fff;--on-EX:#2b1d00;--bad:#d1403a;--badbg:#fdeceb;--ok:#1d7a3a}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e1626;--sf:#16213a;--ink:#e6ecf7;--mut:#93a3bd;--line:#2a3a58;--IF:#2bb3b3;--ID:#5b8cf0;--EX:#f0b844;--MEM:#a07be0;--WB:#56b56e;--on:#0b1220;--bad:#ff6b63;--badbg:#3a1c22;--ok:#6ad08a}}
+:root[data-theme="dark"]{--bg:#0e1626;--sf:#16213a;--ink:#e6ecf7;--mut:#93a3bd;--line:#2a3a58;--IF:#2bb3b3;--ID:#5b8cf0;--EX:#f0b844;--MEM:#a07be0;--WB:#56b56e;--on:#0b1220;--bad:#ff6b63;--badbg:#3a1c22;--ok:#6ad08a}
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Instrument Sans",system-ui,sans-serif;background-image:linear-gradient(color-mix(in srgb,var(--line) 40%,transparent) 1px,transparent 1px),linear-gradient(90deg,color-mix(in srgb,var(--line) 40%,transparent) 1px,transparent 1px);background-size:36px 36px}
+main{max-width:1180px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:4px 0 2px}h2{font-size:14px;margin:0 0 8px}
+p.sub{margin:0 0 14px;color:var(--mut)}
+.mono,textarea,td,.chip span,.regs,.log{font-family:"JetBrains Mono",ui-monospace,monospace}
+.bar-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--sf);border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:14px}
+button,select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:6px 12px;cursor:pointer}
+button:hover{border-color:var(--ink)}button.go{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+:focus-visible{outline:2px solid var(--ID);outline-offset:2px}
+input[type=range]{flex:1 1 160px;accent-color:var(--ID)}
+label.sw{display:flex;gap:6px;align-items:center;margin-left:auto;cursor:pointer}
+#cyc{min-width:110px;font-weight:600}
+.strip{display:grid;grid-template-columns:repeat(5,minmax(104px,1fr));gap:18px;padding:4px 4px 4px;margin-bottom:0}
+.lane{background:var(--sf);border:1px solid var(--line);border-radius:10px;padding:10px;min-height:112px;position:relative;border-top:4px solid currentColor}
+.lane h3{margin:0 0 8px;font-size:15px}.lane h3 small{color:var(--mut);font-weight:400;font-size:12px;margin-left:4px}
+.chip{border-radius:8px;padding:8px;font-size:12px;overflow:hidden}
+.chip b{display:block;font-size:15px}.chip span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chip em{display:block;font-style:normal;font-weight:700;margin-top:2px}
+.chip.empty{background:transparent;border:1px dashed var(--line);color:var(--mut);text-align:center;padding:16px 4px}
+.chip.empty.bub{border-color:var(--bad);color:var(--bad);background:var(--badbg)}
+.chip.empty.flushed{background:repeating-linear-gradient(45deg,var(--line) 0 3px,transparent 3px 6px)}
+.chip.wait{outline:2px dashed var(--bad);outline-offset:2px}
+@media (prefers-reduced-motion:no-preference){.chip{animation:in .25s ease-out}@keyframes in{from{transform:translateX(-14px) scale(.96);opacity:.2}}.chip.wait{animation:in .25s ease-out,pulse 1s .25s infinite}@keyframes pulse{50%{outline-color:transparent}}.pill{animation:pop .3s ease-out}@keyframes pop{from{transform:translateY(6px);opacity:0}}.spine{animation:flow 5s linear infinite}@keyframes flow{to{background-position:220px 0}}td{transition:transform .12s}td:hover{transform:scale(1.12)}}
+.IF{background:var(--IF);color:var(--on)}.ID{background:var(--ID);color:var(--on)}.EX{background:var(--EX);color:var(--on-EX)}.MEM{background:var(--MEM);color:var(--on)}.WB{background:var(--WB);color:var(--on)}
+.cols{display:grid;grid-template-columns:minmax(0,330px) minmax(0,1fr);gap:14px}
+@media (max-width:860px){.cols{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--sf);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:14px}
+textarea{width:100%;height:230px;resize:vertical;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px;font-size:12.5px;line-height:1.6}
+#err{color:var(--bad);min-height:20px;font-size:13px}
+.gwrap{overflow-x:auto}
+table{border-collapse:separate;border-spacing:3px}
+td,th{height:28px;text-align:center;font-size:12px;min-width:42px;border-radius:5px}
+th{font-weight:400;color:var(--mut)}th.now{color:var(--ink);font-weight:700}
+th.ih{position:sticky;left:0;z-index:1;background:var(--sf);text-align:left;min-width:200px;white-space:nowrap;color:var(--ink);font-family:"JetBrains Mono",monospace;font-size:12px}
+td.future{opacity:.25}td.now{box-shadow:0 0 0 2px var(--ink)}
+td.stall{background:var(--badbg);color:var(--bad);outline:1.5px dashed var(--bad);outline-offset:-2px}
+td.flush{background:repeating-linear-gradient(45deg,var(--line) 0 3px,transparent 3px 6px);color:var(--mut)}
+.legend{font-size:12.5px;color:var(--mut);margin:6px 0 0}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:0}
+.stats div{padding:6px 8px;border-top:1px solid var(--line)}.stats div:nth-child(-n+3){border-top:0}
+.stats b{display:block;font-size:20px}.stats span{font-size:12.5px;color:var(--mut)}
+.regs{display:grid;grid-template-columns:repeat(6,1fr);gap:3px;font-size:11px}
+.regs div{border:1px solid var(--line);border-radius:5px;padding:2px 4px;color:var(--mut);text-align:right}
+.regs i{display:block;font-style:normal;font-size:9.5px;text-align:left}
+.regs .nz{color:var(--ink);font-weight:600}.regs .chg{background:var(--EX);color:var(--on-EX);border-color:var(--EX)}
+.log{max-height:170px;overflow:auto;font-size:12.5px}
+.log div{padding:3px 6px;border-left:3px solid var(--line);margin-bottom:3px;color:var(--mut)}
+.log .now{color:var(--ink);background:var(--bg)}.log .hazard{border-color:var(--bad)}.log .ctrl{border-color:var(--EX)}.log .fwd{border-color:var(--ok)}
+.cmp div{position:relative;height:34px;margin-bottom:6px;border-radius:6px;background:var(--bg);overflow:hidden}
+.cmp i{position:absolute;inset:0 auto 0 0;background:var(--ID);opacity:.35}
+.cmp span{position:absolute;inset:0;padding:6px 10px;font-size:13px}
+.cmp .win i{background:var(--WB)}
+
+h1{font-size:32px;letter-spacing:-.02em;margin:4px 0 8px}
+.brand{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.spine{height:6px;width:220px;border-radius:3px;background:linear-gradient(90deg,var(--IF),var(--ID),var(--EX),var(--MEM),var(--WB),var(--IF));background-size:220px 100%}
+.lane:not(:last-child)::after{content:attr(data-reg);position:absolute;right:-17px;top:10px;bottom:10px;width:16px;background:var(--bg);border:1px solid var(--line);border-radius:4px;writing-mode:vertical-rl;font-size:9px;color:var(--mut);display:grid;place-items:center}
+.chip.IF{box-shadow:0 8px 20px -8px var(--IF)}.chip.ID{box-shadow:0 8px 20px -8px var(--ID)}.chip.EX{box-shadow:0 8px 20px -8px var(--EX)}.chip.MEM{box-shadow:0 8px 20px -8px var(--MEM)}.chip.WB{box-shadow:0 8px 20px -8px var(--WB)}
+.chip[data-n],tr[data-n]{cursor:pointer}.dim{opacity:.3}.chip.foc{outline:2px solid var(--ink);outline-offset:2px}
+tr.foc th.ih{color:var(--ID);font-weight:700}tr:hover th.ih{color:var(--ID)}
+.prog{height:5px;border-radius:3px;background:var(--line);margin:-4px 0 12px;overflow:hidden}
+.prog i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--IF),var(--ID),var(--EX),var(--MEM),var(--WB));transition:width .25s}
+.evbar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;min-height:34px}
+.pill{border-radius:999px;padding:5px 14px;font-size:13px;border:1px solid var(--line);background:var(--sf)}
+.pill.hazard{background:var(--badbg);border-color:var(--bad);color:var(--bad)}.pill.fwd{border-color:var(--ok);color:var(--ok)}.pill.ctrl{border-color:var(--EX)}
+.pill.done{background:var(--WB);color:var(--on);border-color:transparent}.pill.calm{color:var(--mut)}
+.statwrap{display:flex;gap:18px;align-items:center;flex-wrap:wrap}.stats{flex:1 1 280px}
+#ring{text-align:center;font-size:12.5px;color:var(--mut)}
+.ring{width:100px;height:100px;border-radius:50%;margin:0 auto 4px;display:grid;place-items:center;background:conic-gradient(var(--WB) calc(var(--p)*1%),var(--line) 0)}
+.ring b{width:76px;height:76px;border-radius:50%;background:var(--sf);display:grid;place-items:center;font-size:21px;color:var(--ink)}
+button:active{transform:translateY(1px)}.go{padding:6px 18px}
+.sws{display:flex;gap:14px;margin-left:auto}.sws label.sw{margin-left:0}
+.cpu{background:var(--sf);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:14px;overflow-x:auto}.cpu>div{min-width:640px}
+.unit{margin-top:8px;font-size:11px;text-align:center;border:1px dashed var(--line);border-radius:6px;padding:3px;color:var(--mut)}
+.unit.on{border-style:solid;color:currentColor;background:color-mix(in srgb,currentColor 14%,transparent)}.unit.bad{color:var(--bad);border-color:var(--bad)}
+.wires{position:relative;height:70px}.wires svg{position:absolute;inset:0;width:100%;height:100%}
+.wires path{fill:none;stroke-width:2;opacity:.15;stroke-dasharray:5 5;vector-effect:non-scaling-stroke}
+.wires em{position:absolute;font-style:normal;font-size:11px;color:var(--mut);opacity:.5;transform:translateX(-50%);white-space:nowrap}
+.fa .pa,.fb .pb,.fc .pc,.fd .pd{opacity:1}.fa .la,.fb .lb{opacity:1;color:var(--ok);font-weight:600}.fc .lc{opacity:1;color:var(--bad);font-weight:600}.fd .ld{opacity:1;color:var(--EX);font-weight:600}
+@media (prefers-reduced-motion:no-preference){.fa .pa,.fb .pb,.fc .pc,.fd .pd{animation:dash .6s linear infinite}@keyframes dash{to{stroke-dashoffset:-10}}}
+.pill.struct{border-color:var(--MEM);color:var(--MEM)}.log .struct{border-color:var(--MEM)}
+.hzrow{display:grid;grid-template-columns:12px 1fr auto;gap:0 10px;align-items:center;padding:7px 8px;border-radius:8px;border:1px solid transparent}
+.hzrow i{width:10px;height:10px;border-radius:50%;grid-row:1/3}.hzrow span{grid-column:2;font-size:12px;color:var(--mut)}.hzrow em{grid-row:1/3;grid-column:3;font-style:normal;font-size:20px;font-weight:700}.hzcause{border-left:4px solid var(--line);background:var(--bg);border-radius:6px;padding:7px 10px;margin-bottom:6px;font-size:13px}.hzcause b{display:block}.hzcause.k-raw{border-color:var(--ID)}.hzcause.k-lu{border-color:var(--EX)}.hzcause.k-ctrl{border-color:var(--MEM)}.hzcause.k-struct{border-color:var(--bad)}.hzcause.calm{color:var(--mut)}
+.hzrow.lit{border-color:var(--ink);background:var(--bg)}
+.say{background:var(--sf);border:1px solid var(--line);border-left:5px solid var(--ID);border-radius:10px;padding:10px 14px;margin-bottom:10px;font-size:16px}
+body:not(.adv-on) .adv,body:not(.adv-on) .unit,body:not(.adv-on) #wires,body:not(.adv-on) .regs div:last-child{display:none!important}
+body:not(.adv-on) .lane:not(:last-child)::after{content:"\25B8";background:none;border:0;writing-mode:horizontal-tb;font-size:18px;width:auto;top:50%;bottom:auto;right:-16px}
+.sh{display:none}
+</style>
+</head>
+<body>
+<main>
+<div class="brand"><div><h1>Pipeline Lab</h1><div class="spine"></div></div><button id="theme" aria-label="Toggle light or dark theme">Light / Dark</button></div>
+<p class="sub">Every instruction goes through 5 steps. Press Play and watch how several instructions overlap, like an assembly line. Switch Forwarding off to see why instructions wait.</p>
+
+<div class="bar-row">
+  <button id="rst" aria-label="Restart">Restart</button>
+  <button id="prev" aria-label="Previous cycle">Back</button>
+  <button id="play" class="go">Play</button>
+  <button id="next" aria-label="Next cycle">Next</button>
+  <span id="cyc">Cycle 0</span>
+  <input id="scrub" type="range" min="0" max="0" value="0" aria-label="Jump to cycle">
+  <select id="speed" aria-label="Playback speed"><option value="1100">Slow</option><option value="600" selected>Medium</option><option value="250">Fast</option></select>
+  <button id="advbtn" style="margin-left:auto">Show CPU details</button><span class="sws"><label class="sw"><input id="fwd" type="checkbox" checked> Forwarding</label><label class="sw adv"><input id="shr" type="checkbox"> Shared memory</label></span>
+</div>
+
+<div class="prog"><i id="progi"></i></div>
+<div id="say" class="say"></div>
+<div id="ev" class="evbar" aria-live="polite"></div>
+<div class="cpu"><div id="strip" class="strip"></div>
+<div id="wires" class="wires"><svg viewBox="0 0 100 70" preserveAspectRatio="none" aria-hidden="true"><path class="pa" d="M70,0 C70,22 50,22 50,0" stroke="var(--ok)"/><path class="pb" d="M90,0 C90,34 50,34 50,0" stroke="var(--ok)"/><path class="pc" d="M30,0 C30,16 10,16 10,0" stroke="var(--bad)"/><path class="pd" d="M50,0 C50,58 10,58 10,0" stroke="var(--EX)"/></svg>
+<em class="la" style="left:60%;top:14px">forward EX/MEM</em><em class="lb" style="left:74%;top:30px">forward MEM/WB</em><em class="lc" style="left:20%;top:4px">stall: hold IF/ID</em><em class="ld" style="left:30%;top:48px">branch flush</em></div></div>
+
+<div class="cols">
+  <div>
+    <div class="panel">
+      <h2>Program</h2>
+      <select id="preset" aria-label="Example programs"></select>
+      <textarea id="src" spellcheck="false" aria-label="Assembly program"></textarea>
+      <div id="err" role="alert"></div>
+      <p class="legend sh">Try these ARM instructions: <b>MOV R1, #5</b> puts 5 in R1 · <b>ADD R3, R1, R2</b> adds · <b>SUB R4, R1, R2</b> subtracts · <b>LDR R2, [R1]</b> loads from memory · <b>STR R2, [R1]</b> stores to memory.</p>
+      <p class="legend"><b>ARM syntax:</b> ADD SUB AND ORR EOR Rd, Rn, Rm or #imm · MUL Rd, Rm, Rs · LSL LSR Rd, Rm, #n · MOV MVN Rd, Rm or #imm · CMP Rn, Rm or #imm · B BEQ BNE BLT BGT BLE BGE label · LDR STR Rt, [Rn, #imm] · NOP. Comments start with @ or ;. Registers R0 to R15 (SP = R13, LR = R14) all start at 0. Memory is word-addressed, and MUL takes one EX cycle here. MIPS-style names (ADDI, LW, SW, BEQ rs, rt, label) are also accepted.</p>
+    </div>
+    <div class="panel"><h2>Registers (changed this cycle are highlighted)</h2><div id="regs" class="regs"></div><p class="legend">Memory: <span id="mem" class="mono"></span></p></div>
+  </div>
+  <div>
+    <div class="panel"><h2>Pipeline timeline</h2><div class="gwrap" id="gw"><table id="gantt"></table></div>
+      <p class="legend">Dashed red: waiting in ID (stall). Hatched ✕: flushed after a taken branch. Faded cells have not happened yet.</p></div>
+    <div class="panel"><h2>Hazard board</h2><div id="hz"></div></div>
+    <div class="panel"><h2>Performance</h2><div class="statwrap"><div id="ring"></div><div id="stats" class="stats"></div></div></div>
+    <div class="panel"><h2>Events up to this cycle</h2><div id="log" class="log"></div></div>
+    <div class="panel"><h2>Same program, both modes</h2><div id="cmp" class="cmp"></div></div>
+  </div>
+</div>
+</main>
+
+<script>
+const OPS={ADD:(a,b)=>a+b,SUB:(a,b)=>a-b,AND:(a,b)=>a&b,OR:(a,b)=>a|b,SLT:(a,b)=>+(a<b),XOR:(a,b)=>a^b,MUL:(a,b)=>a*b};
+const ST=["IF","ID","EX","MEM","WB"],NAME={IF:"Fetch",ID:"Decode",EX:"Execute",MEM:"Memory",WB:"Write back"};
+const PRESETS={
+"Simple pipeline (no stalls)":"MOV R1, #5\nMOV R2, #3\nADD R3, R1, R2\nSUB R4, R1, R2",
+"Dependent chain":"MOV R2, #7\nMOV R3, #5\nADD R1, R2, R3\nSUB R4, R1, R2\nAND R6, R4, R3\nORR R8, R6, R1",
+"Load-use hazard (1 stall)":"MOV R1, #9\nMOV R5, #0\nSTR R1, [R5]\nLDR R2, [R5]\nADD R3, R2, R2\nSUB R4, R3, R1",
+"Load-use fixed by reordering":"MOV R1, #9\nMOV R5, #0\nSTR R1, [R5]\nLDR R2, [R5]\nMOV R6, #3      @ independent work fills the gap\nADD R3, R2, R2\nSUB R4, R3, R1",
+"Loop with CMP and branch":"MOV R1, #3        @ counter\nMOV R2, #0        @ sum\nMOV R5, #8        @ address\nloop: ADD R2, R2, R1\nSUB R1, R1, #1\nCMP R1, #0\nBNE loop\nSTR R2, [R5]\nLDR R3, [R5]\nMOV R6, #1\nADD R4, R3, R3",
+"Load, store and logic":"MOV R1, #10\nMOV R2, #20\nMOV R9, #4\nADD R3, R1, R2\nSTR R3, [R9, #4]\nLDR R4, [R9, #4]\nORR R7, R1, #64\nSUB R5, R4, R1\nAND R6, R5, #15\nEOR R8, R7, R2",
+"Structural hazard (shared memory)":"MOV R1, #5\nMOV R5, #0\nSTR R1, [R5]\nLDR R2, [R5]\nMOV R3, #1\nMOV R4, #2\nADD R6, R3, R4",
+"Multiply and shift":"MOV R1, #3\nMOV R2, #5\nMUL R3, R1, R2\nLSL R4, R3, #2\nMVN R5, R1\nADD R6, R4, R3"};
+
+function R(t){t=t.trim().toUpperCase();if(t=="SP")return 13;if(t=="LR")return 14;const m=/^R(\d+)$/.exec(t);if(!m||+m[1]>15)throw 0;return +m[1]}
+const isR=t=>/^(R\d+|SP|LR)$/i.test(t.trim());
+const IM=t=>{const v=parseInt(t.trim().replace(/^#/,""));if(isNaN(v))throw 0;return v};
+function parse(text){
+  const raw=[],labels={};
+  text.split("\n").forEach((l,i)=>{l=l.replace(/(@|;|\/\/|#\s).*$/,"").trim();let k;while((k=l.indexOf(":"))>=0){labels[l.slice(0,k).trim().toUpperCase()]=raw.length;l=l.slice(k+1).trim()}if(l)raw.push([i+1,l])});
+  const prog=raw.map(([ln,l])=>{try{
+    const mm=/^(\S+)\s*(.*)$/.exec(l),op=mm[1].toUpperCase(),a=mm[2]?mm[2].split(/,(?![^\[]*\])/).map(x=>x.trim()):[];
+    const I={op,rd:null,rs:null,rt:null,imm:0,tgt:null,text:l};
+    if(["ADD","SUB","AND","OR","ORR","XOR","EOR"].includes(op)&&a.length==3&&!isR(a[2])){const v=IM(a[2]);I.op={ADD:"ADDI",SUB:"ADDI",AND:"ANDI",OR:"ORI",ORR:"ORI",XOR:"XORI",EOR:"XORI"}[op];I.rd=R(a[0]);I.rs=R(a[1]);I.imm=op=="SUB"?-v:v}
+    else if(op=="ORR"||op=="EOR"){I.op=op=="ORR"?"OR":"XOR";I.rd=R(a[0]);I.rs=R(a[1]);I.rt=R(a[2])}
+    else if(OPS[op]){I.rd=R(a[0]);I.rs=R(a[1]);I.rt=R(a[2])}
+    else if(op=="CMP"){I.op="CMP";I.rd=16;I.rs=R(a[0]);if(isR(a[1]))I.rt=R(a[1]);else I.imm=IM(a[1])}
+    else if(/^B(EQ|NE|LT|GT|LE|GE)$/.test(op)&&a.length==1){I.op="BC";I.cond=op.slice(1);I.rs=16;I.tgt=a[0].toUpperCase()}
+    else if(op=="LDR"||op=="STR"){const m=/^\[\s*(R\d+|SP|LR)\s*(?:,\s*#?(-?\w+)\s*)?\]$/i.exec(a[1]);I.op=op=="LDR"?"LW":"SW";I.rs=R(m[1]);I.imm=m[2]?IM(m[2]):0;I[op=="LDR"?"rd":"rt"]=R(a[0])}
+    else if(op=="ADDI"||op=="ANDI"||op=="ORI"){I.rd=R(a[0]);I.rs=R(a[1]);I.imm=parseInt(a[2]);if(isNaN(I.imm))throw 0}
+    else if(op=="LW"||op=="SW"){const m=/^(-?\d+)?\s*\(\s*(R\d+)\s*\)$/i.exec(a[1]);I.imm=+(m[1]||0);I.rs=R(m[2]);I[op=="LW"?"rd":"rt"]=R(a[0])}
+    else if(op=="BEQ"||op=="BNE"){I.rs=R(a[0]);I.rt=R(a[1]);I.tgt=a[2].toUpperCase()}
+    else if(op=="J"||op=="B"){I.tgt=a[0].toUpperCase()}
+    else if(op=="LI"){I.op="MOVI";I.rd=R(a[0]);I.imm=IM(a[1])}
+    else if(op=="LSL"||op=="LSR"){I.rd=R(a[0]);I.rs=R(a[1]);if(isR(a[2]))I.rt=R(a[2]);else I.imm=IM(a[2])}
+    else if(op=="MOV"||op=="MVN"){I.rd=R(a[0]);const n=op=="MVN";if(isR(a[1])){I.op=n?"MVN":"MOV";I.rs=R(a[1])}else{I.op=n?"MVNI":"MOVI";I.imm=IM(a[1])}}
+    else if(op!="NOP")throw 0;
+    return I}catch(e){throw new Error(`Line ${ln}: cannot parse "${l}"`)}});
+  prog.forEach(I=>{if(I.tgt!==null){if(!(I.tgt in labels))throw new Error(`Unknown label ${I.tgt}`);I.tgt=labels[I.tgt]}});
+  return prog}
+
+function simulate(prog,fwd,shared){
+  const regs=Array(17).fill(0),mem={},st={retired:0,stalls:0,flushes:0,hazards:0,forwards:0,raw:0,loaduse:0,structural:0};
+  const seen=new Set(),log=[],order=[],gantt={},snaps=[];
+  let pc=0,cycle=0,n=0,done=false,s={IF:null,ID:null,EX:null,MEM:null,WB:null};
+  const dest=e=>e.ins.rd,rn=r=>r==16?"the flags":"R"+r,nm=x=>`I${x.n} (${x.ins.text})`;
+  const fetch=()=>{if(pc>=prog.length)return null;const e={n:++n,ins:prog[pc++],a:0,b:0,res:0};order.push(e);return e};
+  const hazard=d=>{const src=[d.ins.rs,d.ins.rt].filter(x=>x!=null);
+    for(const k of ["EX","MEM"]){const p=s[k];if(!p||!src.includes(dest(p)))continue;
+      if(!fwd||(k=="EX"&&p.ins.op=="LW")){const key=d.n+"-"+p.n;
+        if(!seen.has(key)){seen.add(key);st.hazards++;fwd?st.loaduse++:st.raw++;log.push({c:cycle,t:"hazard",k:fwd?"lu":"raw",m:`${nm(d)} needs ${rn(dest(p))} from ${nm(p)}. ${fwd?"A loaded value only exists after MEM, so it waits 1 cycle even with forwarding.":"The result is not written back yet, so it waits."}`})}
+        return true}}
+    return false};
+  const read=(r,cap,e)=>{if(r==null)return 0;
+    if(fwd)for(const k of ["MEM","WB"]){const p=s[k];
+      if(p&&dest(p)==r&&!(k=="MEM"&&p.ins.op=="LW")){st.forwards++;log.push({c:cycle,t:"fwd",k:"raw",m:`${nm(e)} needs ${rn(r)} from ${nm(p)}. The result is forwarded straight to the ALU (${k=="MEM"?"EX/MEM":"MEM/WB"}), so there is no stall.`});return p.res}}
+    return cap};
+  const step=()=>{
+    const w=s.WB;if(w){st.retired++;if(dest(w)!=null)regs[dest(w)]=w.res}
+    const m=s.MEM;if(m){if(m.ins.op=="LW")m.res=mem[m.res]||0;else if(m.ins.op=="SW")mem[m.res]=m.b}
+    const e=s.EX;let flush=false;
+    if(e){const i=e.ins,a=read(i.rs,e.a,e),b=read(i.rt,e.b,e);e.b=b;
+      if(OPS[i.op])e.res=OPS[i.op](a,b);else if(["ADDI","LW","SW"].includes(i.op))e.res=a+i.imm;else if(i.op=="ANDI")e.res=a&i.imm;else if(i.op=="ORI")e.res=a|i.imm;else if(i.op=="XORI")e.res=a^i.imm;else if(i.op=="CMP")e.res=a-(i.rt!=null?b:i.imm);else if(i.op=="MOV")e.res=a;else if(i.op=="MOVI")e.res=i.imm;else if(i.op=="MVN")e.res=~a;else if(i.op=="MVNI")e.res=~i.imm;else if(i.op=="LSL")e.res=a<<(i.rt!=null?b:i.imm);else if(i.op=="LSR")e.res=a>>>(i.rt!=null?b:i.imm);
+      flush=(i.op=="BEQ"&&a==b)||(i.op=="BNE"&&a!=b)||i.op=="J"||(i.op=="BC"&&({EQ:a==0,NE:a!=0,LT:a<0,GT:a>0,LE:a<=0,GE:a>=0}[i.cond]))}
+    const nw={IF:null,ID:null,EX:null,MEM:e,WB:m},c=cycle+1;let marks={},stalled=null;
+    const tf=()=>{if(shared&&e&&(e.ins.op=="LW"||e.ins.op=="SW")){st.structural++;st.hazards++;log.push({c:c,t:"struct",k:"struct",m:`${nm(e)} is using the single shared memory, so the next instruction fetch has to wait 1 cycle.`});marks.IF="M";return null}return fetch()};
+    if(flush){st.flushes++;st.hazards++;log.push({c:cycle,t:"ctrl",k:"ctrl",m:`${nm(e)} is a taken branch. The 2 instructions fetched after it are on the wrong path and are flushed.`});
+      for(const k of ["ID","IF"])if(s[k])(gantt[s[k].n]??={})[c]="XX";
+      marks={EX:"X",ID:"X"};pc=e.ins.tgt;nw.IF=tf()}
+    else{const d=s.ID;
+      if(d&&hazard(d)){st.stalls++;stalled=d;nw.ID=d;nw.IF=s.IF;marks={EX:"S"}}
+      else{if(d){const i=d.ins;d.a=i.rs!=null?regs[i.rs]:0;d.b=i.rt!=null?regs[i.rt]:0}nw.EX=d;nw.ID=s.IF;nw.IF=tf()}}
+    const L=snaps[snaps.length-1];if(L){L.st={...st};L.regs=regs.slice();L.mem={...mem}}
+    s=nw;
+    if((!Object.values(nw).some(Boolean)&&pc>=prog.length)||c>300){done=true;return}
+    cycle=c;
+    for(const k in nw)if(nw[k])(gantt[nw[k].n]??={})[c]=nw[k]===stalled?"ID*":k;
+    snaps.push({c,stages:Object.fromEntries(Object.entries(nw).map(([k,v])=>[k,v?v.n:null])),marks,stalled:stalled?stalled.n:null,regs:regs.slice(),mem:{...mem},st:{...st}})};
+  while(!done)step();
+  return{snaps,order,gantt,log}}
+
+const $=q=>document.querySelector(q),esc=t=>t.replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+const TIP={IF:"Fetch the instruction from instruction memory",ID:"Decode it and read the source registers",EX:"ALU work: arithmetic, address or branch decision",MEM:"Data memory access (only LDR and STR use it)",WB:"Write the result back to a register"};
+const tip=(e,l)=>l=="ID*"?"Stalled: waiting for an earlier instruction's result":l=="XX"?"Flushed: fetched after a taken branch, so it is discarded":l?`I${e.n} ${l}: ${TIP[l]}`:"";
+let sim,cmp,cur=0,timer=null,focus=null,prevV=[];
+function tween(el,from,to,d,u){if(!el||to==null||from==null||from==to||matchMedia("(prefers-reduced-motion:reduce)").matches)return;const t0=performance.now(),f=t=>{const k=Math.min(1,(t-t0)/350);el.textContent=(from+(to-from)*k).toFixed(d)+u;if(k<1)requestAnimationFrame(f)};requestAnimationFrame(f)}
+
+const LAB={raw:"Data hazard (RAW), stall",lu:"Load-use hazard, stall",ctrl:"Control hazard, flush",struct:"Structural hazard, stall"};
+const lab=l=>l.t=="fwd"?"Data hazard, fixed by forwarding":LAB[l.k];
+function build(){
+  try{const prog=parse($("#src").value);const sh=$("#shr").checked;sim=simulate(prog,$("#fwd").checked,sh);cmp={no:simulate(prog,false,sh),yes:simulate(prog,true,sh)};$("#err").textContent=""}
+  catch(e){$("#err").textContent=e.message+". Fix this line to continue.";return}
+  cur=Math.min(cur,sim.snaps.length);$("#scrub").max=sim.snaps.length;render()}
+
+function render(){
+  const N=sim.snaps.length,sn=cur?sim.snaps[cur-1]:null,pv=cur>1?sim.snaps[cur-2]:null;
+  $("#scrub").value=cur;$("#cyc").textContent=`Cycle ${cur} of ${N}`;
+  if(focus>sim.order.length)focus=null;
+  $("#progi").style.width=(N?cur/N*100:0)+"%";
+  const VERB={IF:"is being fetched",ID:"is being decoded",EX:"is doing its calculation",MEM:"is accessing memory",WB:"is saving its result"};
+  const parts=ST.filter(k=>sn&&sn.stages[k]).map(k=>{const n=sn.stages[k];const o=sim.order[n-1].ins;return `<b>${esc(o.text)}</b> ${sn.stalled===n&&k=="ID"?"is waiting for a result":k=="MEM"&&o.op!="LW"&&o.op!="SW"?"skips memory (not needed)":k=="WB"&&o.rd==null?"has nothing to save":VERB[k]}`});
+  $("#say").innerHTML=cur?`<b>Cycle ${cur}:</b> ${parts.join("; ")}.`:"Press <b>Next</b> or <b>Play</b>. Each instruction moves through 5 steps: Fetch, Decode, Execute, Memory, Write back.";
+  const here=sim.log.filter(l=>l.c==cur),IC={hazard:"\u26A0 Data hazard",fwd:"\u21E2 Forwarding",ctrl:"\u293A Control hazard",struct:"\u26D4 Structural hazard"};
+  $("#ev").innerHTML=here.map(l=>`<span class="pill ${l.t}"><b>${IC[l.t].split(" ")[0]} ${lab(l)}</b> ${esc(l.m)}</span>`).join("")||(cur&&cur==N?`<span class="pill done"><b>\u2714 Finished</b> ${N} cycles, CPI ${(N/(sim.snaps[N-1].st.retired||1)).toFixed(2)}, ${cmp.yes.snaps.length<cmp.no.snaps.length?"forwarding saves "+(cmp.no.snaps.length-cmp.yes.snaps.length)+" cycles":"forwarding makes no difference here"}</span>`:`<span class="pill calm">${cur?"No hazards this cycle":"Press Play or Next to start"}</span>`);
+  const UNIT={IF:"Instruction memory",ID:"Register file",EX:"ALU",MEM:"Data memory",WB:"Register write"},REG={IF:"IF/ID",ID:"ID/EX",EX:"EX/MEM",MEM:"MEM/WB"};
+  const lit=k=>{const n=sn&&sn.stages[k];if(!n)return "";const o=sim.order[n-1].ins;if(k=="MEM")return here.some(l=>l.t=="struct")?"bad on":(o.op=="LW"||o.op=="SW"?"on":"");if(k=="WB")return o.rd!=null?"on":"";return "on"};
+  $("#strip").innerHTML=ST.map(k=>{const n=sn&&sn.stages[k];let b;
+    if(n){const e=sim.order[n-1],w=sn.stalled===n&&k=="ID";b=`<div class="chip ${k} ${w?"wait":""} ${focus&&focus!=n?"dim":""} ${focus==n?"foc":""}" data-n="${n}" title="${w?"Stalled in ID":NAME[k]}"><b>I${n}</b><span>${esc(e.ins.text)}</span>${w?"<em>waiting</em>":""}</div>`}
+    else{const mk=sn&&sn.marks[k];b=`<div class="chip empty ${mk=="S"||mk=="M"?"bub":mk=="X"?"flushed":""}">${mk=="S"?"bubble":mk=="M"?"memory busy":mk=="X"?"flushed":"empty"}</div>`}
+    return `<div class="lane" data-reg="${REG[k]||""}" style="color:var(--${k})"><h3>${k}<small>${NAME[k]}</small></h3>${b}<div class="unit ${lit(k)}">${UNIT[k]}</div></div>`}).join("");
+  let h="<tr><th class='ih'>Instruction</th>"+Array.from({length:N},(_,i)=>`<th class="${i+1==cur?"now":""}">${i+1}</th>`).join("")+"</tr>";
+  for(const e of sim.order){const row=sim.gantt[e.n]||{};
+    h+=`<tr data-n="${e.n}" class="${focus&&focus!=e.n?"dim":""} ${focus==e.n?"foc":""}"><th class="ih">I${e.n}&nbsp; ${esc(e.ins.text)}</th>`+Array.from({length:N},(_,i)=>{const c=i+1,l=row[c]||"",cl=l=="ID*"?"stall":l=="XX"?"flush":l;
+      return `<td title="${tip(e,l)}" class="${cl} ${c>cur?"future":""} ${c==cur?"now":""}">${l=="XX"?"✕":l=="ID*"?"ID":l}</td>`}).join("")+"</tr>"}
+  $("#gantt").innerHTML=h;
+  const t=$("#gantt td.now"),gw=$("#gw");if(t)gw.scrollLeft=t.offsetLeft-gw.clientWidth/2;
+  const s=sn?sn.st:{retired:0,stalls:0,flushes:0,hazards:0,forwards:0},r=s.retired;
+  const fw=here.filter(l=>l.t=="fwd").map(l=>l.m);
+  $("#wires").className="wires"+(fw.some(m=>m.includes("EX/MEM"))?" fa":"")+(fw.some(m=>m.includes("MEM/WB"))?" fb":"")+(sn&&sn.stalled?" fc":"")+(here.some(l=>l.t=="ctrl")?" fd":"");
+  const HZ=[["raw","Data hazard (RAW)",(s.raw||0)+(s.forwards||0),"--ID","An instruction needs a result an earlier instruction has not finished yet."],["lu","Load-use hazard",s.loaduse||0,"--EX","An instruction uses a value loaded by the instruction right before it."],["ctrl","Control hazard",s.flushes,"--MEM","A taken branch flushes the wrongly fetched instructions."],["struct","Structural hazard",s.structural||0,"--bad","Two instructions need the same memory (turn on Shared memory in CPU details)."]],upto=sim.log.filter(l=>l.c<=cur);
+  const now=here.length?here.map(l=>`<div class="hzcause k-${l.k}"><b>Cycle ${cur}: ${lab(l)}</b>${esc(l.m)}</div>`).join(""):`<div class="hzcause calm">${cur?"No hazard in this cycle.":"Step through the program to see which hazard happens and what causes it."}</div>`;
+  $("#hz").innerHTML=now+HZ.map(([k,n,c,col,d])=>{const last=upto.filter(l=>l.k==k).pop();return `<div class="hzrow ${here.some(l=>l.k==k)?"lit":""}"><i style="background:var(${col})"></i><b>${n}</b><span>${last?`Latest (cycle ${last.c}): ${esc(last.m)}`:d}</span><em>${c}</em></div>`}).join("");
+  const eff=r?Math.round(100*r/cur):0;$("#ring").innerHTML=`<div class="ring" style="--p:${eff}"><b>${r?eff+"%":"\u2013"}</b></div>Pipeline efficiency`;
+  const vals=[["Completed",r,0],["Stall cycles",s.stalls,0],["Flushes",s.flushes,0],["Hazards found",s.hazards,0],["Forwards",s.forwards,0],["CPI",r?cur/r:null,2],["Speedup vs no pipeline",r?5*r/cur:null,2,"\u00D7"]];
+  $("#stats").innerHTML=vals.map(([k,v,d,u],i)=>`<div><b data-i="${i}">${v==null?"\u2013":v.toFixed(d)+(u||"")}</b><span>${k}</span></div>`).join("");
+  vals.forEach(([k,v,d,u],i)=>tween($(`#stats [data-i="${i}"]`),prevV[i],v,d,u||""));prevV=vals.map(x=>x[1]);
+  const rg=sn?sn.regs:Array(17).fill(0),pg=pv?pv.regs:Array(17).fill(0);
+  $("#regs").innerHTML=rg.map((v,i)=>`<div class="${v?"nz":""} ${v!=pg[i]?"chg":""}"><i>${i==16?"CPSR":"R"+i}</i>${v}</div>`).join("");
+  const mm=sn?sn.mem:{};$("#mem").textContent=Object.keys(mm).length?Object.entries(mm).map(([a,v])=>`[${a}]=${v}`).join("  "):"empty";
+  const ev=sim.log.filter(l=>l.c<=cur),T={hazard:"Data hazard",fwd:"Forwarding",ctrl:"Control hazard",struct:"Structural hazard"};
+  $("#log").innerHTML=ev.length?ev.map(l=>`<div class="${l.t} ${l.c==cur?"now":""}">Cycle ${l.c} · ${lab(l)}: ${esc(l.m)}</div>`).join(""):"<div>No hazards yet.</div>";
+  $("#log").scrollTop=1e6;
+  const fin=x=>{const k=x.snaps.length;return k?{c:k,s:x.snaps[k-1].st}:{c:0,s:{stalls:0,retired:0}}},A=fin(cmp.no),B=fin(cmp.yes),mx=Math.max(A.c,B.c,1);
+  $("#cmp").innerHTML=[["No forwarding",A,A.c>B.c],["Forwarding",B,B.c<A.c]].map(([t,x,win])=>`<div class="${win&&A.c!=B.c&&t=="Forwarding"?"win":""}"><i style="width:${x.c/mx*100}%"></i><span>${t}: ${x.c} cycles, ${x.s.stalls} stalls, CPI ${x.s.retired?(x.c/x.s.retired).toFixed(2):"–"}</span></div>`).join("")}
+
+function stop(){clearInterval(timer);timer=null;$("#play").textContent="Play"}
+function play(){if(timer){stop();return}if(cur>=sim.snaps.length)cur=0;$("#play").textContent="Pause";
+  timer=setInterval(()=>{if(cur>=sim.snaps.length){stop();return}cur++;render()},+$("#speed").value)}
+const go=d=>{stop();cur=Math.max(0,Math.min(sim.snaps.length,cur+d));render()};
+$("#prev").onclick=()=>go(-1);$("#next").onclick=()=>go(1);$("#play").onclick=play;
+$("#scrub").oninput=e=>{stop();cur=+e.target.value;render()};
+$("#speed").onchange=()=>{if(timer){stop();play()}};
+$("#fwd").onchange=()=>{stop();build()};$("#shr").onchange=()=>{stop();build()};
+$("#src").oninput=()=>{stop();build()};
+const tog=n=>{focus=focus==n?null:n;render()};
+$("#strip").onclick=e=>{const c=e.target.closest("[data-n]");if(c)tog(+c.dataset.n)};
+$("#gantt").onclick=e=>{const c=e.target.closest("tr[data-n]");if(c)tog(+c.dataset.n)};
+$("#rst").onclick=()=>{stop();cur=0;render()};
+$("#theme").onclick=()=>{const d=document.documentElement,now=d.dataset.theme||(matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light");d.dataset.theme=now=="dark"?"light":"dark"};
+const SIMPLE=["Simple pipeline (no stalls)","Dependent chain","Load-use hazard (1 stall)"];
+function fillPresets(){const adv=document.body.classList.contains("adv-on"),keep=$("#preset").value,ks=Object.keys(PRESETS);$("#preset").innerHTML=ks.map(k=>`<option>${k}</option>`).join("");if(ks.includes(keep))$("#preset").value=keep}
+fillPresets();
+$("#advbtn").onclick=()=>{const on=document.body.classList.toggle("adv-on");$("#advbtn").textContent=on?"Hide CPU details":"Show CPU details"};
+$("#preset").onchange=e=>{stop();$("#src").value=PRESETS[e.target.value];if(/^Structural/.test(e.target.value))$("#shr").checked=true;cur=0;build()};
+document.addEventListener("keydown",e=>{if(e.target.tagName=="TEXTAREA"||e.target.tagName=="SELECT")return;if(e.key=="ArrowRight")go(1);if(e.key=="ArrowLeft")go(-1)});
+$("#src").value=PRESETS["Load-use hazard (1 stall)"];$("#preset").value="Load-use hazard (1 stall)";build();
+</script>
+</body>
+</html>
